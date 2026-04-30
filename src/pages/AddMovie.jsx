@@ -1,16 +1,23 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { getToken } from '../services/authService';
+
+const API_URL = 'https://movie-explorer-backend-1-2u9r.onrender.com/api';
 
 function AddMovie() {
+  const navigate = useNavigate();
   const [formData, setFormData] = useState({
     title: '',
     genre: '',
     year: '',
     rating: '',
     description: '',
+    image_url: '',
   });
-
   const [errors, setErrors] = useState({});
   const [submitted, setSubmitted] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [serverError, setServerError] = useState('');
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -18,9 +25,9 @@ function AddMovie() {
 
   const validate = () => {
     const newErrors = {};
-    if (!formData.title.trim()) 
+    if (!formData.title.trim())
       newErrors.title = 'Movie title is required';
-    if (!formData.genre.trim()) 
+    if (!formData.genre.trim())
       newErrors.genre = 'Genre is required';
     if (!formData.year || formData.year < 1900 || formData.year > 2026)
       newErrors.year = 'Enter a valid year between 1900 and 2026';
@@ -31,7 +38,7 @@ function AddMovie() {
     return newErrors;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const newErrors = validate();
     if (Object.keys(newErrors).length > 0) {
@@ -39,7 +46,36 @@ function AddMovie() {
       return;
     }
     setErrors({});
-    setSubmitted(true);
+    setLoading(true);
+    setServerError('');
+
+    try {
+      const token = getToken();
+      const response = await fetch(`${API_URL}/movies`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          title: formData.title,
+          description: formData.description,
+          genre: formData.genre,
+          year: parseInt(formData.year),
+          rating: parseFloat(formData.rating),
+          image_url: formData.image_url
+        })
+      });
+      const data = await response.json();
+      if (response.ok) {
+        setSubmitted(true);
+      } else {
+        setServerError(data.message || 'Failed to add movie');
+      }
+    } catch (err) {
+      setServerError('Cannot connect to server!');
+    }
+    setLoading(false);
   };
 
   if (submitted) {
@@ -48,21 +84,26 @@ function AddMovie() {
         <div className="alert alert-success">
           <h4>🎉 Movie Added Successfully!</h4>
           <p><strong>{formData.title}</strong> has been added!</p>
-          <button
-            className="btn btn-danger mt-2"
-            onClick={() => {
-              setSubmitted(false);
-              setFormData({
-                title: '',
-                genre: '',
-                year: '',
-                rating: '',
-                description: '',
-              });
-            }}
-          >
-            ➕ Add Another Movie
-          </button>
+          <div className="d-flex gap-2 justify-content-center mt-2">
+            <button
+              className="btn btn-danger"
+              onClick={() => {
+                setSubmitted(false);
+                setFormData({
+                  title: '', genre: '', year: '',
+                  rating: '', description: '', image_url: ''
+                });
+              }}
+            >
+              ➕ Add Another Movie
+            </button>
+            <button
+              className="btn btn-outline-danger"
+              onClick={() => navigate('/list')}
+            >
+              🎬 View Movies
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -73,6 +114,10 @@ function AddMovie() {
       <div className="row justify-content-center">
         <div className="col-md-6">
           <h2 className="text-center fw-bold mb-4">➕ Add a Movie</h2>
+
+          {serverError && (
+            <div className="alert alert-danger">{serverError}</div>
+          )}
 
           <form onSubmit={handleSubmit}>
 
@@ -140,6 +185,19 @@ function AddMovie() {
               )}
             </div>
 
+            {/* Image URL */}
+            <div className="mb-3">
+              <label className="form-label fw-bold">Image URL (Optional)</label>
+              <input
+                type="text"
+                name="image_url"
+                className="form-control"
+                placeholder="e.g. https://image.url/poster.jpg"
+                value={formData.image_url}
+                onChange={handleChange}
+              />
+            </div>
+
             {/* Description */}
             <div className="mb-3">
               <label className="form-label fw-bold">Description</label>
@@ -156,8 +214,12 @@ function AddMovie() {
               )}
             </div>
 
-            <button type="submit" className="btn btn-danger w-100">
-              🎬 Submit Movie
+            <button
+              type="submit"
+              className="btn btn-danger w-100"
+              disabled={loading}
+            >
+              {loading ? '⏳ Adding Movie...' : '🎬 Submit Movie'}
             </button>
 
           </form>
